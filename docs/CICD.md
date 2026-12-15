@@ -1,30 +1,47 @@
-# Publikasi image (GitHub Actions)
+# Rilis otomatis (GitHub Actions)
 
-Satu workflow: `.github/workflows/publish.yml`. Ia membangun **satu image** (`deploy/Dockerfile`: web + API + PostgreSQL) dan mempublikasikannya ke GitHub Container Registry. Tidak ada langkah deploy; Anda menjalankan image itu dengan Docker Compose (lihat `DEPLOYMENT.md`).
+Satu workflow: `.github/workflows/release.yml`. **Setiap push ke `main`** menghasilkan satu rilis:
 
-| Pemicu | Tag yang dihasilkan |
+1. `scripts/release.sh` menentukan versi berikutnya dari riwayat git.
+2. Satu image (`deploy/Dockerfile`: web + API + PostgreSQL) dibangun dan dipublikasikan ke GitHub Container Registry: `ghcr.io/<pemilik>/sima` dengan tag `X.Y.Z`, `X.Y`, dan `latest`.
+3. Tag `vX.Y.Z` dan GitHub Release (dengan catatan rilis otomatis dan nama image) dibuat **setelah** image berhasil dipublikasikan, sehingga build yang gagal tidak meninggalkan tag.
+
+Tidak ada langkah deploy; jalankan image dengan Docker Compose (lihat `DEPLOYMENT.md`).
+
+## Aturan versi (`scripts/release.sh`)
+
+Versi dihitung dari tag stabil terakhir (`vX.Y.Z`; tag pra-rilis diabaikan) dan pesan commit sejak tag itu ([Conventional Commits](https://www.conventionalcommits.org)):
+
+| Pesan commit | Kenaikan |
 |---|---|
-| Push tag `vX.Y.Z` | `ghcr.io/<pemilik>/sima:X.Y.Z`, `:X.Y`, `:latest` |
-| Manual (Actions → *Publish image* → Run workflow) | `ghcr.io/<pemilik>/sima:<tag yang Anda isi>` (tidak mengubah `latest`) |
+| `tipe!:` (mis. `feat!: ...`) atau `BREAKING CHANGE` di isi commit | major |
+| `feat:` / `feat(scope):` | minor |
+| lainnya (`fix:`, `docs:`, `chore:`, ...) | patch |
 
-Tag pra-rilis (`v1.0.0-rc.1`) tidak memicu workflow.
+Rilis pertama (belum ada tag) memakai `version` di `package.json` root (saat ini `0.1.0`).
 
-## Merilis
+Tidak merilis bila pesan commit terakhir memuat `[skip release]`, atau bila `HEAD` sudah memiliki tag versi.
+
+Uji lokal tanpa mengubah apa pun:
 
 ```bash
-git tag v1.0.0 && git push origin v1.0.0
+scripts/release.sh next    # versi berikutnya, mis. 0.2.0 (kode keluar 10 bila akan dilewati)
 ```
-
-Lalu di server, pakai `image: ghcr.io/<pemilik>/sima:1.0.0` pada compose, `docker compose pull`, `docker compose up -d`.
 
 ## Prasyarat repositori
 
-- Settings → Actions → General → Workflow permissions: izinkan **read and write** (atau biarkan izin `packages: write` pada workflow berlaku; sudah dideklarasikan di berkas).
-- Paket GHCR baru bersifat **privat**. Untuk menariknya di server: `docker login ghcr.io` dengan Personal Access Token (izin `read:packages`), atau ubah visibilitas paket ke publik di halaman paket (Package settings).
-- Nama image otomatis huruf kecil dari pemilik repositori. Sesuaikan `image:` di `docker-compose.prod.yml` bila pemilik berbeda dari `mistersupri`.
+- Settings → Actions → General → Workflow permissions: izinkan **Read and write** (workflow juga mendeklarasikan `contents: write` dan `packages: write`).
+- Bila `main` dilindungi (branch protection), push yang memicu rilis datang dari merge PR; workflow sendiri tidak mendorong commit, hanya membuat tag/Release lewat API.
+- Paket GHCR baru bersifat **privat**. Di server: `docker login ghcr.io` dengan Personal Access Token (`read:packages`), atau ubah visibilitas paket ke publik di halaman paket.
+- Nama image otomatis huruf kecil dari pemilik repositori; sesuaikan `image:` di `docker-compose.prod.yml` bila pemilik bukan `mistersupri`.
+
+## Memakai hasil rilis di server
+
+Pada compose, tetapkan `image: ghcr.io/<pemilik>/sima:0.1.0` (versi tetap lebih aman daripada `latest`), lalu `docker compose pull && docker compose up -d`.
 
 ## Catatan
 
-- Workflow **belum pernah dijalankan di GitHub**. Dockerfile yang sama sudah dibangun dan dijalankan di sandbox pengembangan; yang belum teruji hanya sisi GitHub (login GHCR, cache, penandaan tag). Jalankan pertama kali lewat *Run workflow* dengan tag `dev`.
-- Workflow tidak menjalankan tes. Jalankan `pnpm test` dan E2E lokal sebelum memberi tag rilis.
-- Build hanya `linux/amd64`. Untuk server ARM, tambahkan `platforms: linux/amd64,linux/arm64` (dan langkah `docker/setup-qemu-action`) pada langkah build; build menjadi jauh lebih lama.
+- Workflow **belum pernah dijalankan di GitHub**. Dockerfile yang sama sudah dibangun dan dijalankan di sandbox pengembangan, dan skrip versi diuji pada repo sementara (tanpa tag, fix, feat, breaking, `[skip release]`, tag pra-rilis); yang belum teruji hanya sisi GitHub (login GHCR, cache, pembuatan Release).
+- Workflow **tidak menjalankan tes**: jalankan `pnpm test` dan E2E sebelum menggabungkan ke `main`.
+- Build hanya `linux/amd64`. Untuk server ARM tambahkan `platforms: linux/amd64,linux/arm64` dan `docker/setup-qemu-action` (build jauh lebih lama).
+- Push ke `main` yang hanya mengubah dokumen tetap dirilis (patch); gunakan `[skip release]` bila tidak diinginkan.

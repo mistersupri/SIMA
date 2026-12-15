@@ -102,7 +102,7 @@ Batasan Tahap 7: ikon aplikasi adalah placeholder teks "SIMA" (belum ada logo re
 - [x] Inventaris route + dokumentasi API otomatis (`pnpm docs:api` → `docs/API.md`, 173 endpoint); tes memastikan file tidak usang
 - [x] Tes keamanan menyisir seluruh route: hanya 5 route publik (whitelist), semua lainnya 401 tanpa login; Viewer 403 di setiap route yang butuh izin yang tak dimilikinya; semua route non-GET menolak tanpa token CSRF; produksi menolak `COOKIE_SECURE=false`/secret contoh; path traversal storage ditolak; respons membawa header keamanan dan tidak membocorkan stack
 - [x] Pengaturan aplikasi: identitas instansi (nama, alamat, telepon, email) hanya untuk Super Admin (`settings.manage`), tercatat di audit log, tampil di login, menu, dan kepala export; endpoint publik `GET /app-info` hanya memuat nama
-- [x] Deployment satu image Docker (`deploy/Dockerfile`): web + API (API menyajikan berkas web dengan SPA fallback, CSP, cache) + PostgreSQL 16 (hanya 127.0.0.1) + backup terjadwal; entrypoint menginisialisasi database, membuat user/DB dari env, migrasi, seed, lalu server; mode `restore`. Dijalankan hanya dengan environment: health, restart/stop rapi (exit 0), data persisten, restore ke volume baru. GitHub Action `publish.yml` mempublikasikan image ke GHCR saat tag `vX.Y.Z`
+- [x] Deployment satu image Docker (`deploy/Dockerfile`): web + API (API menyajikan berkas web dengan SPA fallback, CSP, cache) + PostgreSQL 16 (hanya 127.0.0.1) + backup terjadwal; entrypoint menginisialisasi database, membuat user/DB dari env, migrasi, seed, lalu server; mode `restore`. Dijalankan hanya dengan environment: health, restart/stop rapi (exit 0), data persisten, restore ke volume baru. GitHub Action `release.yml` merilis otomatis tiap push ke `main` (versi dari commit, image ke GHCR, GitHub Release)
 - [x] Backup/restore: `deploy/backup.sh` (dump + arsip file + checksum + verifikasi + retensi), `deploy/restore.sh` (verifikasi checksum, tolak DB berisi data tanpa `--force`, konfirmasi, transaksi tunggal), backup terjadwal. Teruji otomatis (backup → restore ke DB baru → jumlah baris seluruh tabel identik, trigger/CHECK tetap aktif) dan manual di container
 - [x] CSP produksi teruji di browser (`e2e/tahap8.cjs`): aplikasi berjalan tanpa pelanggaran CSP
 - [x] Dokumentasi: manual pengguna, deployment, backup/restore, keamanan, daftar fitur, API
@@ -112,7 +112,7 @@ Bug yang ditemukan pengujian tahap ini dan diperbaiki:
 - Zod 4 menguji `Function('')` (JIT) sehingga CSP tanpa `unsafe-eval` mencatat pelanggaran di setiap muat halaman; dimatikan dengan `z.config({ jitless: true })`.
 - Race sinkronisasi offline: setelah kembali online, sinkronisasi antrean opname dikirim sebelum token CSRF dari `/auth/me` terpasang (efek anak berjalan lebih dulu daripada efek provider) sehingga ditolak 403; terlihat saat E2E PWA dijalankan terhadap image asli. Token kini dipasang di `queryFn` sebelum data sampai ke komponen.
 
-Batasan Tahap 8: lihat [`FITUR.md`](FITUR.md). Khusus: workflow GitHub Actions belum pernah dijalankan di GitHub; HTTPS memerlukan reverse proxy di depan container; `pnpm audit --prod` melaporkan 3 temuan transitif yang dinilai tidak terjangkau (lihat `KEAMANAN.md`).
+Batasan Tahap 8: lihat [`FITUR.md`](FITUR.md). Khusus: workflow rilis GitHub Actions belum pernah dijalankan di GitHub; HTTPS memerlukan reverse proxy di depan container; `pnpm audit --prod` melaporkan 3 temuan transitif yang dinilai tidak terjangkau (lihat `KEAMANAN.md`).
 
 ## Regresi akhir
 

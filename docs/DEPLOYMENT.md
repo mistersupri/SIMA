@@ -11,7 +11,7 @@ Internet ── reverse proxy HTTPS (Anda) ── container sima :8080
 
 ## 1. Ambil image
 
-Image dipublikasikan oleh GitHub Actions (`docs/CICD.md`) ke `ghcr.io/<pemilik>/sima:<versi>`. Bila paket bersifat privat, login dulu dengan token yang punya izin `read:packages`:
+Image dipublikasikan otomatis tiap push ke `main` (`docs/CICD.md`) ke `ghcr.io/<pemilik>/sima:<versi>`. Bila paket bersifat privat, login dulu dengan token yang punya izin `read:packages`:
 
 ```bash
 echo "$GITHUB_TOKEN" | docker login ghcr.io -u <username-github> --password-stdin

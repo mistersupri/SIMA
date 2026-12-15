@@ -41,7 +41,7 @@ Pada penutupan Tahap 8: 155 test backend, 3 test frontend, dan 250 pemeriksaan E
 | Laporan | Export maks. 20.000 baris; PDF memakai font bawaan (karakter non-Latin-1 jadi `?`); grafik SVG sederhana; kartu stok per barang belum berupa export |
 | Pencarian global | Belum ada di topbar |
 | Penyimpanan file | Disk lokal/volume Docker (belum S3/objek storage) |
-| Publikasi GitHub Actions | `publish.yml` belum pernah dijalankan di GitHub (Dockerfile yang sama sudah diuji lokal) |
+| Publikasi GitHub Actions | `release.yml` belum pernah dijalankan di GitHub (Dockerfile yang sama sudah diuji lokal) |
 | HTTPS | Disediakan reverse proxy di depan container (belum diuji dengan proxy sungguhan) |
 | Database di container yang sama | Tanpa replikasi/failover; andalkan backup yang disalin ke luar server |
 | Dependensi | 3 temuan `pnpm audit` transitif yang tidak terjangkau (lihat `KEAMANAN.md`) |

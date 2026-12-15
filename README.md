@@ -7,7 +7,7 @@ Spesifikasi lengkap ada di PRD/SRS. Dokumentasi:
 |---|---|
 | [`docs/MANUAL-PENGGUNA.md`](docs/MANUAL-PENGGUNA.md) | Panduan pengguna per peran dan alur kerja |
 | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) | Deployment produksi dengan Docker + HTTPS |
-| [`docs/CICD.md`](docs/CICD.md) | GitHub Actions: publikasi image tunggal ke GHCR |
+| [`docs/CICD.md`](docs/CICD.md) | Rilis otomatis tiap push ke `main`: versi, image ke GHCR, GitHub Release |
 | [`docs/BACKUP-RESTORE.md`](docs/BACKUP-RESTORE.md) | Backup terjadwal dan pemulihan |
 | [`docs/API.md`](docs/API.md) | Dokumentasi API (dibuat otomatis dari route) |
 | [`docs/KEAMANAN.md`](docs/KEAMANAN.md) | Kontrol keamanan, hasil audit dependensi, batasan |
@@ -24,7 +24,7 @@ cp .env.production.example .env      # isi semua nilai GANTI
 docker compose -f docker-compose.prod.yml up -d
 ```
 
-Taruh di belakang reverse proxy HTTPS. Migrasi, seed, dan backup terjadwal berjalan otomatis. Image dipublikasikan ke GHCR oleh GitHub Actions saat Anda mendorong tag `vX.Y.Z`. Langkah lengkap: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
+Taruh di belakang reverse proxy HTTPS. Migrasi, seed, dan backup terjadwal berjalan otomatis. Setiap push ke `main` memicu GitHub Actions yang menentukan versi, mempublikasikan image ke GHCR, dan membuat GitHub Release. Langkah lengkap: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md).
 
 ## Prasyarat
 
