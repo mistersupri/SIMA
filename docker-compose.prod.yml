@@ -1,40 +1,74 @@
-# Contoh deployment produksi: SATU service (aplikasi web + API + PostgreSQL di dalam image yang sama).
-# Salin ke server, isi nilai pada bagian environment (atau lewat file .env), lalu:  docker compose up -d
-# Ganti nama file menjadi docker-compose.yml bila ingin dipakai tanpa opsi -f.
+# SIMA: deployment produksi. SATU service (web + API + PostgreSQL di dalam image yang sama).
+#
+# Cara pakai:
+#   1. cp .env.production.example .env   lalu isi semua nilai bertanda GANTI
+#   2. docker compose -f docker-compose.prod.yml up -d
+#   3. taruh reverse proxy HTTPS di depan 127.0.0.1:8080 (lihat docs/DEPLOYMENT.md)
+# Ganti nama berkas menjadi docker-compose.yml bila ingin menjalankan tanpa opsi -f.
 name: sima
+
 services:
   sima:
-    image: ghcr.io/mistersupri/sima:latest # tetapkan versi, mis. :1.0.0, untuk deployment yang dapat diulang
+    image: ${SIMA_IMAGE:-ghcr.io/mistersupri/sima:latest} # tetapkan versi (mis. :0.1.0) di .env agar dapat diulang
+    container_name: sima
     restart: unless-stopped
     init: true
-    stop_grace_period: 60s
+    stop_grace_period: 60s # beri waktu PostgreSQL berhenti rapi
+    shm_size: 256mb # shared memory PostgreSQL (default Docker 64 MB terlalu kecil untuk laporan besar)
     ports:
-      - '127.0.0.1:8080:8080' # hanya dari server sendiri; reverse proxy HTTPS yang membukanya ke luar (docs/DEPLOYMENT.md)
+      - '${SIMA_BIND:-127.0.0.1}:${SIMA_PORT:-8080}:8080' # hanya dari server sendiri; HTTPS lewat reverse proxy
+
     environment:
-      # --- wajib ---
+      TZ: ${TZ:-Asia/Jakarta}
+
+      # ---------------- Database (PostgreSQL 16 di dalam container) ----------------
+      # Tidak terbuka ke luar container (hanya 127.0.0.1). Aplikasi membentuk koneksinya sendiri,
+      # jadi DATABASE_URL tidak perlu diisi. User dan database dibuat otomatis saat start pertama;
+      # mengganti POSTGRES_PASSWORD kemudian akan disinkronkan saat container dinyalakan ulang.
+      POSTGRES_USER: ${POSTGRES_USER:-sima} # huruf kecil, angka, underscore
+      POSTGRES_DB: ${POSTGRES_DB:-sima}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+
+      # ---------------- Aplikasi ----------------
       APP_URL: ${APP_URL:?APP_URL wajib diisi (mis. https://sima.contoh.go.id)}
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET wajib diisi (min. 32 karakter acak)}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?BOOTSTRAP_ADMIN_EMAIL wajib diisi}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD wajib diisi}
-      # --- opsional ---
-      ORG_CODE: ${ORG_CODE:-INSTANSI}
-      ORG_NAME: ${ORG_NAME:-Nama Instansi}
-      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Super Admin}
-      POSTGRES_USER: ${POSTGRES_USER:-sima}
-      POSTGRES_DB: ${POSTGRES_DB:-sima}
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
       LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
       LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
-      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24} # 0 = matikan backup terjadwal
+
+      # ---------------- Instansi dan Super Admin pertama ----------------
+      ORG_CODE: ${ORG_CODE:-INSTANSI} # bagian kode inventaris; jangan diubah setelah ada aset
+      ORG_NAME: ${ORG_NAME:-Nama Instansi}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?BOOTSTRAP_ADMIN_EMAIL wajib diisi}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Super Admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD wajib diisi}
+
+      # ---------------- Backup database terjadwal ----------------
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24} # 0 = matikan
       KEEP_DAILY: ${KEEP_DAILY:-7}
       KEEP_WEEKLY: ${KEEP_WEEKLY:-4}
+
     volumes:
-      - pgdata:/var/lib/postgresql/data # database
-      - storage:/data/storage # foto dan lampiran privat
-      - ./backups:/backups # hasil backup (salin ke penyimpanan lain secara berkala)
+      # Isi variabel DB_DATA/STORAGE_DATA/BACKUP_DIR dengan nama volume atau path (mis. /srv/sima/db) bila
+      # ingin menaruh data di lokasi tertentu di host. Path harus ada dan dapat ditulis oleh root container.
+      - ${DB_DATA:-sima_pgdata}:/var/lib/postgresql/data # database (WAJIB persisten)
+      - ${STORAGE_DATA:-sima_storage}:/data/storage # foto dan lampiran privat (WAJIB persisten)
+      - ${BACKUP_DIR:-./backups}:/backups # hasil backup; salin ke penyimpanan lain secara berkala
+
+    healthcheck: # memeriksa API dan koneksi database (/api/v1/health)
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:8080/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 90s
+      retries: 5
+
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
 
 volumes:
-  pgdata:
-  storage:
+  sima_pgdata:
+  sima_storage:

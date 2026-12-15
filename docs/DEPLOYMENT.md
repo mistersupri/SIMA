@@ -30,7 +30,10 @@ Gunakan `docker-compose.prod.yml` sebagai contoh (satu service `sima`) dan isi e
 | `POSTGRES_PASSWORD` | ya | Sandi database internal |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | ya | Super Admin pertama (dibuat bila belum ada; wajib ganti sandi saat login pertama) |
 | `ORG_CODE`, `ORG_NAME` | tidak | Kode (bagian kode inventaris, **jangan diubah** setelah ada aset) dan nama instansi |
-| `POSTGRES_USER`, `POSTGRES_DB` | tidak | Default `sima` |
+| `POSTGRES_USER`, `POSTGRES_DB` | tidak | Default `sima` (huruf kecil, angka, underscore) |
+| `SIMA_IMAGE` | tidak | Image yang dijalankan; tetapkan versi, mis. `ghcr.io/mistersupri/sima:0.1.0` |
+| `DB_DATA`, `STORAGE_DATA`, `BACKUP_DIR` | tidak | Lokasi data: nama volume Docker (default) atau path host (mis. `/srv/sima/db`, folder harus ada) |
+| `SIMA_BIND`, `SIMA_PORT` | tidak | Alamat/port di host (default `127.0.0.1:8080`) |
 | `SESSION_TTL_HOURS`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_LOCK_MINUTES`, `MAX_UPLOAD_MB` | tidak | Lihat `.env.example` |
 | `BACKUP_INTERVAL_HOURS`, `KEEP_DAILY`, `KEEP_WEEKLY` | tidak | Backup terjadwal (default 24 jam, 7 harian + 4 mingguan; `0` mematikan) |
 
@@ -41,6 +44,8 @@ Volume:
 | `/var/lib/postgresql/data` | Database (**wajib persisten**) |
 | `/data/storage` | Foto dan lampiran privat (**wajib persisten**) |
 | `/backups` | Hasil backup (disarankan di-bind ke folder host) |
+
+Konfigurasi database sudah tercantum di compose (bagian `Database`). Kata sandi dapat diganti kapan saja: ubah `POSTGRES_PASSWORD` lalu `up -d` ulang, dan user database disinkronkan saat start. Compose juga mengatur `shm_size` 256 MB, healthcheck, dan rotasi log (10 MB x 5 berkas).
 
 Jalankan:
 
