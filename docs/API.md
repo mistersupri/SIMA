@@ -1,6 +1,6 @@
 # Dokumentasi API SIMA
 
-> Berkas ini dibuat otomatis dari route yang terdaftar (`pnpm docs:api`). 173 endpoint. Jangan diedit manual; sebuah test memastikan berkas ini selalu sama dengan route sebenarnya.
+> Berkas ini dibuat otomatis dari route yang terdaftar (`pnpm docs:api`). 179 endpoint. Jangan diedit manual; sebuah test memastikan berkas ini selalu sama dengan route sebenarnya.
 
 ## Dasar
 
@@ -359,3 +359,14 @@ Catatan perubahan (hanya baca).
 |---|---|---|
 | GET | `/audit-logs` | `audit.view` |
 | GET | `/audit-logs/options` | `audit.view` |
+
+## backups
+
+| Method | Path | Akses |
+|---|---|---|
+| GET | `/backups` | `settings.manage` |
+| POST | `/backups` | `settings.manage` |
+| DELETE | `/backups/:name` | `settings.manage` |
+| GET | `/backups/:name/download` | `settings.manage` |
+| POST | `/backups/:name/restore` | `settings.manage` |
+| POST | `/backups/upload` | `settings.manage` |

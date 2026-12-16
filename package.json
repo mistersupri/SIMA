@@ -19,8 +19,7 @@
     "db:seed": "pnpm --filter @sima/api db:seed",
     "db:reset": "pnpm --filter @sima/api db:reset",
     "db:studio": "pnpm --filter @sima/api db:studio",
-    "docs:api": "pnpm --filter @sima/api docs:api",
-    "compose:build": "python3 scripts/build-compose.py"
+    "docs:api": "pnpm --filter @sima/api docs:api"
   },
   "devDependencies": {
     "typescript": "^5.9.3"

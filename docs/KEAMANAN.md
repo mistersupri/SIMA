@@ -12,7 +12,7 @@ Ringkasan kontrol keamanan dan cara memverifikasinya.
 | Rate limit | Login 10/menit per IP; umum 600/menit per sesi | `auth.test.ts` |
 | Input | Validasi Zod di semua endpoint; Prisma terparameter (tanpa SQL string dari input); `lockRows` hanya untuk tabel daftar putih | tes modul |
 | Upload | Validasi isi file (magic bytes), batas ukuran, nama acak, penyimpanan privat di luar webroot, hanya lewat endpoint terautentikasi; guard path traversal | `inventory.test.ts`, `security.test.ts` |
-| Integritas data | CHECK stok tidak negatif; trigger append-only untuk audit log, ledger stok, histori; partial unique index pinjaman; row lock; transaksi atomik | `db-constraints.test.ts`, `backup-restore.test.ts` |
+| Integritas data | CHECK stok tidak negatif; trigger append-only untuk audit log, ledger stok, histori; partial unique index pinjaman; row lock; transaksi atomik | `db-constraints.test.ts`, `backup.test.ts` |
 | Audit | Semua perubahan data penting, login, export, impor, keputusan approval dicatat (sebelum/sesudah); tabel tidak dapat diubah | `reports.test.ts`, `settings.test.ts`, tes modul |
 | Header | Helmet di API (HSTS, nosniff); untuk halaman web: CSP ketat, `X-Frame-Options: DENY`, Permissions-Policy (kamera hanya origin sendiri), disajikan oleh API itu sendiri | `web.test.ts`, `e2e/tahap8.cjs` |
 | CSP | `default-src 'self'`; skrip hanya dari origin sendiri tanpa `unsafe-eval`/inline; style `unsafe-inline` (dipakai Radix UI) | `e2e/tahap8.cjs` menjalankan aplikasi dengan CSP produksi (juga terhadap image asli) dan memastikan tidak ada pelanggaran |
@@ -36,7 +36,7 @@ Jalankan ulang `pnpm audit --prod` secara berkala dan perbarui dependensi saat p
 - Ganti sandi bootstrap segera; buat akun personal per orang, nonaktifkan akun yang tidak dipakai.
 - Beri role sesempit mungkin; Super Admin hanya untuk administrator sistem.
 - Jaga `.env` (tidak masuk git); putar `SESSION_SECRET` bila diduga bocor (semua pengguna akan logout).
-- Salin backup ke lokasi lain dan uji restore berkala.
+- Unduh backup dari menu Backup dan Pemulihan, simpan di lokasi lain, dan uji pemulihan berkala.
 - Pasang pembaruan keamanan OS/Docker di server.
 
 ## Batasan yang diketahui

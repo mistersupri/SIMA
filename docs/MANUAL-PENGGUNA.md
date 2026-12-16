@@ -36,6 +36,7 @@ Urutan yang disarankan:
 3. **Pengaturan → Pengguna**: tambah pengguna, pilih role, batasi akses per unit kerja bila perlu.
 4. **Data Barang**: daftarkan jenis barang (Aset atau Persediaan). Kodenya otomatis (`BRG-ELK-000001`, `PRS-ATK-000001`). Jenis tidak dapat diubah setelah dibuat.
 5. Isi data awal sekaligus lewat **Pengaturan → Impor Excel** (bagian 9).
+6. **Pengaturan → Backup dan Pemulihan** (Super Admin): buat, unduh, unggah, dan pulihkan backup. Backup otomatis berjalan terjadwal; unduh salinannya secara berkala dan simpan di luar server. Pemulihan mengganti seluruh data dengan isi backup (sistem membuat backup pengaman lebih dulu) dan memulai ulang aplikasi.
 
 ## 4. Inventaris (aset)
 

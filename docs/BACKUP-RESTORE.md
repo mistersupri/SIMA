@@ -1,51 +1,37 @@
 # Backup dan restore
 
-Yang dibackup: database PostgreSQL (`pg_dump` format custom) dan folder file privat (`storage.tar.gz`), lengkap dengan `SHA256SUMS` dan `MANIFEST`, dalam satu folder `sima-AAAAMMDD-JJMMDD`.
+Semuanya dilakukan dari aplikasi: **Pengaturan → Backup dan Pemulihan** (hanya Super Admin, izin `settings.manage`). Tidak ada perintah Docker manual.
 
-## Backup terjadwal
+Satu backup = satu folder `sima-AAAAMMDD-JJMMDD` di `BACKUP_DIR` (`/backups` pada Docker) berisi `db.dump` (`pg_dump` format custom), `storage.tar.gz` (foto dan lampiran privat), `SHA256SUMS`, dan `MANIFEST`.
 
-Service `backup` menjalankan backup otomatis tiap `BACKUP_INTERVAL_HOURS` (default 24 jam; pertama kali 5 menit setelah start) ke `/backups` (di compose: folder `BACKUP_DIR`, default `./backups` di host).
+## Backup
 
-- Setiap backup diverifikasi (`pg_restore --list`, `tar -t`, `sha256sum -c`) dan baru dipublikasikan setelah lolos. Backup yang gagal tidak meninggalkan folder setengah jadi dan tidak menyentuh backup yang sudah ada; kegagalan tampil sebagai `PERINGATAN`/`GAGAL` di log container.
-- Retensi: `KEEP_DAILY` (7) backup terbaru, ditambah `KEEP_WEEKLY` (4) backup yang dibuat hari Minggu.
-- `BACKUP_INTERVAL_HOURS=0` mematikan penjadwalan.
-
-Backup sekarang juga (mis. sebelum update):
-
-```bash
-docker compose -f docker-compose.prod.yml exec backup sh /scripts/backup.sh
-```
-
-**Salin folder `./backups` ke penyimpanan lain** (server lain, cloud, disk eksternal) secara berkala. Backup di server yang sama tidak melindungi dari kerusakan server.
+- **Otomatis**: tiap `BACKUP_INTERVAL_HOURS` jam (default 24; pertama kali 5 menit setelah server menyala). `0` mematikannya. Retensi: `KEEP_DAILY` (7) terbaru ditambah `KEEP_WEEKLY` (4) backup yang dibuat hari Minggu.
+- **Manual**: tombol **Buat backup sekarang** (mis. sebelum update).
+- Setiap backup diverifikasi (`pg_restore --list`, `tar -t`, checksum) dan baru muncul setelah lolos; backup yang gagal tidak meninggalkan folder setengah jadi dan tidak menyentuh backup yang ada. Kegagalan terjadwal tampil di log server.
+- **Unduh** (`.tar`) dan simpan di tempat lain: backup di server yang sama tidak melindungi dari kerusakan server.
 
 ## Restore
 
-Hentikan aplikasi, lalu jalankan service `restore` (profile `tools`, tidak ikut `up`) pada volume yang sama (atau volume baru/kosong):
+1. Pilih backup lalu **Pulihkan** dan ketik `PULIHKAN`. Untuk server baru atau backup yang tersimpan di luar, pakai **Unggah backup** (arsip `.tar` hasil unduhan; diverifikasi penuh sebelum diterima) lebih dulu.
+2. Sistem memverifikasi checksum dan keterbacaan, **membuat backup pengaman kondisi saat ini**, lalu menjalankan pemulihan database dalam satu transaksi (gagal di tengah = database tidak berubah) dan mengganti isi folder file.
+3. Selama proses, API menolak permintaan lain (503). Setelahnya aplikasi **memulai ulang sendiri** (di produksi; Docker `restart: unless-stopped` menyalakannya kembali sehingga migrasi dari backup versi lama ikut diterapkan) dan Anda diarahkan ke halaman login. Akun dan sesi ikut kembali ke kondisi backup.
 
-```bash
-docker compose -f docker-compose.prod.yml stop sima
-docker compose -f docker-compose.prod.yml run --rm restore /backups/sima-20261102-020000
-# ketik PULIHKAN saat diminta; tambahkan --force bila database tujuan sudah berisi data
-docker compose -f docker-compose.prod.yml up -d
-```
+Memulihkan ke server baru: pasang compose, jalankan `up -d`, login dengan Super Admin awal, **Unggah backup**, lalu **Pulihkan**.
 
-Service `restore` memakai service `db` yang berjalan, memulihkan database dan file, mengembalikan kepemilikan folder file ke user aplikasi, lalu berhenti. Setelah itu `up -d` menerapkan migrasi yang lebih baru (bila backup berasal dari versi lebih lama).
+Catatan: Super Admin awal dari `BOOTSTRAP_ADMIN_*` hanya dipakai bila belum ada; setelah restore, akun yang berlaku adalah akun di dalam backup.
 
-Memulihkan ke server baru: pasang compose dan environment yang sama, jalankan `up -d db`, taruh folder backup di `./backups`, lalu jalankan `run --rm restore` pada volume kosong. Karena migrasi Prisma ikut terpulihkan, tidak perlu menjalankan `sima` lebih dulu (dan jangan, agar database tetap kosong); tanpa `--force`, restore menolak bila `sima` sudah membuat tabel.
+## Keamanan
 
-Pengaman `restore`:
-
-- memverifikasi checksum dan keterbacaan dump sebelum menyentuh apa pun (backup rusak ditolak);
-- menolak database tujuan yang sudah berisi tabel kecuali `--force`;
-- meminta ketik `PULIHKAN` kecuali `--yes`;
-- restore database berjalan dalam satu transaksi (gagal di tengah = tidak ada perubahan);
-- folder file lama tidak dihapus, tetapi dipindahkan ke `BACKUP_DIR/storage-sebelum-restore-<waktu>`.
+- Hanya `settings.manage` (Super Admin) yang dapat melihat, membuat, mengunduh, mengunggah, menghapus, dan memulihkan; seluruh aksi tercatat di audit log (`BACKUP`, `DOWNLOAD`, `UPLOAD`, `DELETE`, `RESTORE`).
+- Nama backup divalidasi ketat (tanpa path traversal); arsip unggahan ditolak bila memuat berkas di luar struktur backup atau checksum tidak cocok.
+- Backup memuat seluruh data, termasuk hash sandi dan foto; perlakukan sebagai rahasia.
 
 ## Tanpa Docker
 
-Skrip `deploy/backup.sh` dan `deploy/restore.sh` membaca variabel standar PostgreSQL (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`, `PGDATABASE`), `STORAGE_DIR`, dan `BACKUP_DIR`. Perlu `pg_dump`/`pg_restore`/`psql` versi 16.
+Aplikasi memanggil `pg_dump`/`pg_restore` versi 16 dan `tar` dari PATH (atau folder `PG_BIN_DIR`), dan membaca `BACKUP_DIR`, `STORAGE_DIR`, `DATABASE_URL`. Halaman backup menampilkan peringatan bila `pg_dump` tidak ditemukan.
 
 ## Yang sudah diuji
 
-- Tes otomatis `apps/api/tests/backup-restore.test.ts` (PostgreSQL asli): backup → restore ke database baru → jumlah baris **seluruh tabel** identik, isi file identik, trigger append-only dan CHECK tetap aktif pada hasil restore; backup gagal tidak merusak backup lama; restore menolak database berisi data, checksum rusak, dan jawaban konfirmasi salah; retensi menghapus backup lama.
-- Pada stack compose sungguhan: backup manual dan loop terjadwal berjalan; `restore` menolak database berisi data tanpa `--force`, berhasil dengan `--force`, lalu `sima` sehat dan login berhasil. (Restore ke volume kosong pada server baru diuji lewat tes otomatis di atas, belum lewat compose.)
+- Tes otomatis `apps/api/tests/backup.test.ts` (PostgreSQL asli): hak akses (401/403), pembuatan backup lengkap + audit, nama tidak valid, restore memulihkan database **dan** file (data yang berubah kembali, file baru hilang), konfirmasi salah ditolak, backup pengaman terbentuk, trigger append-only tetap aktif, backup rusak ditolak tanpa mengubah data, unduh lalu unggah ulang (duplikat 409, arsip tidak sah 422), retensi.
+- Di container sungguhan (image slim + `postgres:16-alpine`): backup, restore salah konfirmasi, restore sukses dengan restart otomatis, data kembali, backup tetap ada di volume, login berhasil. Antarmuka (halaman) diuji dengan browser, lihat `STATUS.md`.

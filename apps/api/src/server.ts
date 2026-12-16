@@ -2,6 +2,7 @@ import { loadEnv } from './config/env';
 import { buildApp } from './app';
 import { prisma } from './lib/prisma';
 import { sweepLoans } from './modules/loans/service';
+import { startBackupScheduler } from './modules/backup/service';
 
 const env = loadEnv();
 const app = await buildApp(env);
@@ -20,6 +21,8 @@ const runSweep = () => sweepLoans().catch((err) => app.log.error({ err }, 'sweep
 void runSweep();
 const sweepTimer = setInterval(runSweep, 60 * 60 * 1000);
 sweepTimer.unref();
+
+startBackupScheduler(env, app.log);
 
 try {
   await app.listen({ port: env.API_PORT, host: env.API_HOST });

@@ -1,4 +1,4 @@
-import { FileUp, BarChart3, FileSpreadsheet, LayoutDashboard, ScrollText, ArrowRightLeft, ClipboardList, Trash2, Wrench, Boxes, ClipboardCheck, Database, HandCoins, History, PackageCheck, ReceiptText, Package, ScanLine, ShieldCheck, Users, Warehouse, type LucideIcon, Settings } from 'lucide-react';
+import { FileUp, BarChart3, FileSpreadsheet, LayoutDashboard, ScrollText, ArrowRightLeft, ClipboardList, Trash2, Wrench, Boxes, ClipboardCheck, Database, HandCoins, History, PackageCheck, ReceiptText, Package, ScanLine, ShieldCheck, Users, Warehouse, type LucideIcon, Settings, DatabaseBackup } from 'lucide-react';
 
 export interface NavItem {
   to: string;
@@ -81,6 +81,7 @@ export const NAV: NavGroup[] = [
       { to: '/pengaturan/role', label: 'Role dan Permission', icon: ShieldCheck, permission: 'roles.view', match: '/pengaturan/role' },
       { to: '/impor', label: 'Impor Excel', icon: FileUp, permission: 'items.import', match: '/impor' },
       { to: '/pengaturan/aplikasi', label: 'Pengaturan Aplikasi', icon: Settings, permission: 'settings.manage', match: '/pengaturan/aplikasi' },
+      { to: '/pengaturan/backup', label: 'Backup dan Pemulihan', icon: DatabaseBackup, permission: 'settings.manage', match: '/pengaturan/backup' },
       { to: '/pengaturan/audit-log', label: 'Audit Log', icon: ScrollText, permission: 'audit.view', match: '/pengaturan/audit-log' },
       { to: '/master/organizational-units', label: 'Master Data', icon: Database, permission: 'master.view', match: '/master' },
     ],

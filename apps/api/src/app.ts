@@ -31,6 +31,8 @@ import { reportRoutes } from './modules/reports/routes';
 import { auditRoutes } from './modules/audit/routes';
 import { importRoutes } from './modules/imports/routes';
 import { settingsRoutes } from './modules/settings/routes';
+import { backupRoutes } from './modules/backup/routes';
+import { isMaintenance } from './modules/backup/service';
 import { stockAdjustmentRoutes } from './modules/stocks/adjustments';
 
 /** Label Bahasa Indonesia untuk kolom yang bisa bentrok pada unique constraint. */
@@ -61,6 +63,10 @@ export async function buildApp(env: Env, opts: { inventory?: RouteInfo[] } = {})
   });
 
   if (opts.inventory) collectRoutes(app, opts.inventory);
+  // Selama pemulihan backup berjalan, database sedang diganti: tolak permintaan API lain.
+  app.addHook('onRequest', async (req, reply) => {
+    if (isMaintenance() && req.url.startsWith('/api/')) return reply.code(503).header('retry-after', '30').send({ success: false, message: 'Sistem sedang memulihkan backup. Coba lagi beberapa saat lagi.' });
+  });
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cookie, { secret: env.SESSION_SECRET });
   // Batas per sesi login (bukan per IP) agar banyak pengguna di balik satu NAT tidak saling menghambat.
@@ -142,6 +148,7 @@ export async function buildApp(env: Env, opts: { inventory?: RouteInfo[] } = {})
       await api.register(auditRoutes);
       await api.register(importRoutes);
       await api.register(settingsRoutes);
+      await api.register(backupRoutes(env));
       await api.register(stockAdjustmentRoutes);
     },
     { prefix: '/api/v1' },

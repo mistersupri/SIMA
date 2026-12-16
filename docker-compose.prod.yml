@@ -1,276 +1,63 @@
-# SIMA: deployment produksi. Tiga service terpisah:
-#   db      PostgreSQL 16 (data di volume pgdata)
-#   sima    aplikasi (web + API), satu image: ghcr.io/mistersupri/sima
-#   backup  backup terjadwal database + file ke folder BACKUP_DIR
-# Service "restore" (profile tools) hanya dijalankan manual untuk memulihkan backup.
+# SIMA: deployment produksi, dua service: db (PostgreSQL) dan sima (web + API).
+# Backup dan pemulihan dilakukan dari aplikasi (menu Pengaturan > Backup dan Pemulihan).
 #
 # Cara pakai:
-#   1. cp .env.production.example .env   lalu isi semua nilai bertanda GANTI
+#   1. isi nilai bertanda GANTI di bawah (atau taruh di berkas .env di samping berkas ini)
 #   2. docker compose -f docker-compose.prod.yml up -d
 #   3. taruh reverse proxy HTTPS di depan 127.0.0.1:8080 (lihat docs/DEPLOYMENT.md)
-# Berkas ini mandiri: skrip backup/restore ditanam di bagian "configs" di bawah (tidak perlu folder deploy/).
-# Butuh Docker Compose v2.23 atau lebih baru.
-#
-# BERKAS INI DIHASILKAN dari deploy/compose.template.yml + skrip di deploy/ oleh `pnpm compose:build`.
-# Ubah template atau skripnya, bukan bagian configs di bawah.
 name: sima
 
-x-logging: &logging
-  driver: json-file
-  options: { max-size: 10m, max-file: '5' }
-
-# Variabel koneksi database yang dipakai bersama oleh backup dan restore.
-x-db-env: &db-env
-  PGHOST: db
-  PGPORT: '5432'
-  PGUSER: ${POSTGRES_USER:-sima}
-  PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-  PGDATABASE: ${POSTGRES_DB:-sima}
-
 services:
-  # ---------------- Database ----------------
   db:
     image: postgres:16-alpine
-    container_name: sima-db
     restart: unless-stopped
-    stop_grace_period: 60s # beri waktu PostgreSQL berhenti rapi
-    shm_size: 256mb # shared memory (default Docker 64 MB terlalu kecil untuk laporan besar)
-    # Tidak ada "ports": database hanya dapat dijangkau service lain di jaringan compose ini.
+    stop_grace_period: 60s
+    shm_size: 256mb
     environment:
-      TZ: ${TZ:-Asia/Jakarta}
-      POSTGRES_USER: ${POSTGRES_USER:-sima} # huruf kecil, angka, underscore
-      POSTGRES_DB: ${POSTGRES_DB:-sima}
-      # Sandi hanya dipakai saat volume masih kosong. Mengganti POSTGRES_PASSWORD kemudian TIDAK mengubah
-      # sandi di database; ubah dengan: docker compose exec db psql -U sima -c "ALTER USER sima PASSWORD '...'"
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-    command:
-      - postgres
-      - -c
-      - max_connections=${POSTGRES_MAX_CONNECTIONS:-100}
-      - -c
-      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-128MB}
+      TZ: Asia/Jakarta
+      POSTGRES_USER: sima
+      POSTGRES_DB: sima
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD} # GANTI: sandi acak panjang
     volumes:
-      - ${DB_DATA:-sima_pgdata}:/var/lib/postgresql/data # database (WAJIB persisten)
+      - sima_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ['CMD-SHELL', 'pg_isready -U sima -d sima']
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 20s
-    logging: *logging
 
-  # ---------------- Aplikasi (web + API) ----------------
   sima:
-    image: ${SIMA_IMAGE:-ghcr.io/mistersupri/sima:latest} # tetapkan versi (mis. :0.1.0) di .env agar dapat diulang
-    container_name: sima
+    image: ghcr.io/mistersupri/sima:latest # tetapkan versi, mis. ghcr.io/mistersupri/sima:0.3.0
     restart: unless-stopped
     init: true
     depends_on:
       db: { condition: service_healthy }
     ports:
-      - '${SIMA_BIND:-127.0.0.1}:${SIMA_PORT:-8080}:8080' # hanya dari server sendiri; HTTPS lewat reverse proxy
+      - '127.0.0.1:8080:8080' # hanya dari server sendiri; HTTPS lewat reverse proxy
     environment:
-      TZ: ${TZ:-Asia/Jakarta}
-
-      # Koneksi database dibentuk otomatis dari variabel berikut (host "db"). Untuk PostgreSQL eksternal,
-      # hapus service db/backup dan isi DATABASE_URL=postgresql://user:sandi@host:5432/sima?schema=public
-      DB_HOST: db
-      POSTGRES_USER: ${POSTGRES_USER:-sima}
-      POSTGRES_DB: ${POSTGRES_DB:-sima}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
-
-      APP_URL: ${APP_URL:?APP_URL wajib diisi (mis. https://sima.contoh.go.id)}
-      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET wajib diisi (min. 32 karakter acak)}
-      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-12}
-      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-5}
-      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES:-15}
-      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-10}
-
-      # Instansi dan Super Admin pertama
-      ORG_CODE: ${ORG_CODE:-INSTANSI} # bagian kode inventaris; jangan diubah setelah ada aset
-      ORG_NAME: ${ORG_NAME:-Nama Instansi}
-      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?BOOTSTRAP_ADMIN_EMAIL wajib diisi}
-      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Super Admin}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?BOOTSTRAP_ADMIN_PASSWORD wajib diisi}
+      TZ: Asia/Jakarta
+      # Database (host "db"; sandi harus sama dengan service db)
+      POSTGRES_USER: sima
+      POSTGRES_DB: sima
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD}
+      # Aplikasi
+      APP_URL: ${APP_URL:?isi APP_URL} # GANTI: URL publik, mis. https://sima.contoh.go.id
+      SESSION_SECRET: ${SESSION_SECRET:?isi SESSION_SECRET} # GANTI: minimal 32 karakter acak
+      # Instansi dan Super Admin pertama (sandi wajib diganti saat login pertama)
+      ORG_CODE: INSTANSI # bagian kode inventaris; jangan diubah setelah ada aset
+      ORG_NAME: Nama Instansi
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:?isi BOOTSTRAP_ADMIN_EMAIL}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:?isi BOOTSTRAP_ADMIN_PASSWORD}
+      # Backup otomatis dari aplikasi
+      BACKUP_INTERVAL_HOURS: 24 # 0 = matikan
+      KEEP_DAILY: 7
+      KEEP_WEEKLY: 4
     volumes:
-      - ${STORAGE_DATA:-sima_storage}:/data/storage # foto dan lampiran privat (WAJIB persisten)
-    logging: *logging
-
-  # ---------------- Backup terjadwal ----------------
-  backup:
-    image: postgres:16-alpine # membawa pg_dump yang versinya sama dengan database
-    container_name: sima-backup
-    restart: unless-stopped
-    depends_on:
-      db: { condition: service_healthy }
-    entrypoint: ['sh', '/scripts/backup-loop.sh']
-    environment:
-      <<: *db-env
-      TZ: ${TZ:-Asia/Jakarta}
-      STORAGE_DIR: /data/storage
-      BACKUP_DIR: /backups
-      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24} # 0 = matikan
-      KEEP_DAILY: ${KEEP_DAILY:-7}
-      KEEP_WEEKLY: ${KEEP_WEEKLY:-4}
-    volumes:
-      - ${STORAGE_DATA:-sima_storage}:/data/storage:ro
-      - ${BACKUP_DIR:-./backups}:/backups # salin hasilnya ke penyimpanan lain secara berkala
-    configs:
-      - { source: backup-loop, target: /scripts/backup-loop.sh }
-      - { source: backup, target: /scripts/backup.sh }
-    logging: *logging
-
-  # ---------------- Pemulihan (manual, profile "tools") ----------------
-  #   docker compose -f docker-compose.prod.yml stop sima
-  #   docker compose -f docker-compose.prod.yml run --rm restore /backups/sima-YYYYMMDD-HHMMSS --force
-  #   docker compose -f docker-compose.prod.yml start sima
-  restore:
-    profiles: [tools]
-    image: postgres:16-alpine
-    depends_on:
-      db: { condition: service_healthy }
-    entrypoint: ['sh', '/scripts/restore-entry.sh']
-    environment:
-      <<: *db-env
-      STORAGE_DIR: /data/storage
-      BACKUP_DIR: /backups
-      APP_UID: '1000' # pemilik folder file privat (user "node" pada image aplikasi)
-    volumes:
-      - ${STORAGE_DATA:-sima_storage}:/data/storage
-      - ${BACKUP_DIR:-./backups}:/backups
-    configs:
-      - { source: restore, target: /scripts/restore.sh }
-      - { source: restore-entry, target: /scripts/restore-entry.sh }
+      - sima_storage:/data/storage # foto dan lampiran privat
+      - sima_backups:/backups # hasil backup (unduh dari menu Backup untuk salinan di luar server)
 
 volumes:
   sima_pgdata:
   sima_storage:
-
-# Skrip di bawah identik dengan deploy/*.sh (dijaga oleh apps/api/tests/compose.test.ts).
-configs:
-  backup-loop:
-    content: |
-      #!/bin/sh
-      # Menjalankan backup.sh setiap BACKUP_INTERVAL_HOURS jam (0 = nonaktif). Dipakai service "backup" pada compose.
-      # Kegagalan dicatat dan dicoba lagi pada putaran berikutnya; container tetap hidup.
-      hours="$${BACKUP_INTERVAL_HOURS:-24}"
-      if [ "$$hours" -le 0 ]; then echo "[backup] dinonaktifkan (BACKUP_INTERVAL_HOURS=0)"; exec sleep infinity; fi
-      sleep "$${BACKUP_INITIAL_DELAY_SECONDS:-300}"
-      while true; do
-        sh /scripts/backup.sh || echo "[backup] PERINGATAN: backup gagal, periksa log di atas" >&2
-        sleep $$((hours * 3600))
-      done
-  backup:
-    content: |
-      #!/bin/sh
-      # Backup SIMA: dump database (format custom) + arsip folder file privat + checksum.
-      # Variabel: PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE, STORAGE_DIR, BACKUP_DIR,
-      #           KEEP_DAILY (default 7), KEEP_WEEKLY (default 4).
-      # Keluar non-zero bila langkah apa pun gagal. Backup yang tidak lolos verifikasi dihapus.
-      set -eu
-
-      : "$${PGDATABASE:?PGDATABASE wajib diisi}"
-      : "$${STORAGE_DIR:?STORAGE_DIR wajib diisi}"
-      BACKUP_DIR="$${BACKUP_DIR:-./backups}"
-      KEEP_DAILY="$${KEEP_DAILY:-7}"
-      KEEP_WEEKLY="$${KEEP_WEEKLY:-4}"
-
-      stamp="$$(date +%Y%m%d-%H%M%S)"
-      final="$$BACKUP_DIR/sima-$$stamp"
-      # Ditulis ke folder sementara dan baru diganti namanya setelah semua verifikasi lolos,
-      # sehingga backup yang gagal tidak pernah menyentuh backup yang sudah ada.
-      dir="$$BACKUP_DIR/.partial-$$stamp-$$$$"
-      [ ! -e "$$final" ] || { echo "[backup] GAGAL: $$final sudah ada, coba lagi sebentar lagi" >&2; exit 1; }
-      mkdir -p "$$dir"
-      fail() { echo "[backup] GAGAL: $$1" >&2; rm -rf "$$dir"; exit 1; }
-
-      echo "[backup] dump database $$PGDATABASE"
-      pg_dump --format=custom --no-owner --file="$$dir/db.dump" || fail "pg_dump"
-      pg_restore --list "$$dir/db.dump" >/dev/null || fail "dump tidak dapat dibaca pg_restore"
-
-      echo "[backup] arsip file privat dari $$STORAGE_DIR"
-      mkdir -p "$$STORAGE_DIR"
-      tar -C "$$STORAGE_DIR" -czf "$$dir/storage.tar.gz" . || fail "tar storage"
-      tar -tzf "$$dir/storage.tar.gz" >/dev/null || fail "arsip storage rusak"
-
-      ( cd "$$dir" && sha256sum db.dump storage.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS >/dev/null ) || fail "checksum"
-      { echo "dibuat=$$stamp"; echo "database=$$PGDATABASE"; echo "pg_dump=$$(pg_dump --version)"; } > "$$dir/MANIFEST"
-      # Backup yang dibuat pada hari Minggu ditandai mingguan.
-      [ "$$(date +%u)" != "7" ] || touch "$$dir/weekly"
-      mv "$$dir" "$$final" || fail "memindahkan backup"
-      dir="$$final"
-
-      echo "[backup] retensi: $$KEEP_DAILY harian + $$KEEP_WEEKLY mingguan"
-      n=0
-      for d in $$(ls -1d "$$BACKUP_DIR"/sima-* 2>/dev/null | sort -r); do
-        n=$$((n + 1))
-        [ "$$n" -le "$$KEEP_DAILY" ] && continue
-        if [ -f "$$d/weekly" ]; then
-          w=$$(($${w:-0} + 1))
-          [ "$$w" -le "$$KEEP_WEEKLY" ] && continue
-        fi
-        echo "[backup] hapus $$d"
-        rm -rf "$$d"
-      done
-
-      echo "[backup] selesai: $$dir ($$(du -sh "$$dir" | cut -f1))"
-  restore:
-    content: |
-      #!/bin/sh
-      # Pulihkan SIMA dari folder backup. Pemakaian:
-      #   restore.sh <folder-backup> [--yes] [--force]
-      # Variabel: PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE, STORAGE_DIR.
-      # Proteksi: checksum diverifikasi, konfirmasi diminta (kecuali --yes), dan database tujuan yang
-      # sudah berisi data DITOLAK kecuali --force (data lama akan ditimpa).
-      set -eu
-
-      src="$${1:-}"; shift || true
-      yes=0; force=0
-      for a in "$$@"; do case "$$a" in --yes) yes=1 ;; --force) force=1 ;; *) echo "opsi tidak dikenal: $$a" >&2; exit 2 ;; esac; done
-      [ -d "$$src" ] || { echo "Pemakaian: restore.sh <folder-backup> [--yes] [--force]" >&2; exit 2; }
-      : "$${PGDATABASE:?PGDATABASE wajib diisi}"
-      : "$${STORAGE_DIR:?STORAGE_DIR wajib diisi}"
-
-      echo "[restore] verifikasi checksum"
-      ( cd "$$src" && sha256sum -c SHA256SUMS ) || { echo "[restore] checksum tidak cocok, dibatalkan" >&2; exit 1; }
-      pg_restore --list "$$src/db.dump" >/dev/null || { echo "[restore] dump rusak" >&2; exit 1; }
-
-      if ! psql -d postgres -Atqc "SELECT 1 FROM pg_database WHERE datname='$$PGDATABASE'" | grep -q 1; then
-        echo "[restore] membuat database $$PGDATABASE"
-        createdb "$$PGDATABASE"
-      fi
-      tables="$$(psql -Atqc "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'")"
-      if [ "$$tables" -gt 0 ] && [ "$$force" -ne 1 ]; then
-        echo "[restore] database '$$PGDATABASE' sudah berisi $$tables tabel. Gunakan --force untuk menimpa." >&2
-        exit 1
-      fi
-      if [ "$$yes" -ne 1 ]; then
-        printf "Ini MENIMPA database '%s' dan folder file '%s'. Ketik PULIHKAN untuk lanjut: " "$$PGDATABASE" "$$STORAGE_DIR"
-        read -r answer
-        [ "$$answer" = "PULIHKAN" ] || { echo "[restore] dibatalkan"; exit 1; }
-      fi
-
-      echo "[restore] memulihkan database"
-      pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error -d "$$PGDATABASE" "$$src/db.dump"
-
-      echo "[restore] memulihkan file privat"
-      # STORAGE_DIR dapat berupa titik mount volume: isinya dipindahkan (bukan foldernya) ke samping backup
-      # agar tidak hilang dan tidak gagal dengan "Device or resource busy".
-      if [ -d "$$STORAGE_DIR" ] && [ -n "$$(ls -A "$$STORAGE_DIR" 2>/dev/null)" ]; then
-        aside="$${BACKUP_DIR:-$$(dirname "$$STORAGE_DIR")}/storage-sebelum-restore-$$(date +%Y%m%d-%H%M%S)"
-        mkdir -p "$$aside"
-        for f in "$$STORAGE_DIR"/* "$$STORAGE_DIR"/.[!.]*; do
-          [ -e "$$f" ] && mv "$$f" "$$aside"/
-        done
-        echo "[restore] isi folder file lama disimpan di $$aside"
-      fi
-      mkdir -p "$$STORAGE_DIR"
-      tar -C "$$STORAGE_DIR" -xzf "$$src/storage.tar.gz"
-      echo "[restore] selesai"
-  restore-entry:
-    content: |
-      #!/bin/sh
-      # Entry service "restore": jalankan restore.sh lalu kembalikan kepemilikan folder file privat ke user aplikasi.
-      set -eu
-      sh /scripts/restore.sh "$$@"
-      chown -R "$${APP_UID:-1000}:$${APP_UID:-1000}" "$$STORAGE_DIR"
+  sima_backups:

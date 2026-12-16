@@ -20,6 +20,13 @@ const schema = z.object({
   WEB_DIST: z.string().optional(),
   STORAGE_DIR: z.string().default('./storage'),
   MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
+  // Backup dan pemulihan dari dalam aplikasi (butuh pg_dump/pg_restore versi 16 di PATH atau PG_BIN_DIR).
+  BACKUP_DIR: z.string().default('./backups'),
+  BACKUP_INTERVAL_HOURS: z.coerce.number().min(0).default(24), // 0 = backup terjadwal mati
+  KEEP_DAILY: z.coerce.number().int().positive().default(7),
+  KEEP_WEEKLY: z.coerce.number().int().min(0).default(4),
+  BACKUP_UPLOAD_MAX_MB: z.coerce.number().positive().default(2048),
+  PG_BIN_DIR: z.string().optional(),
   ORG_CODE: z.string().default('INSTANSI'),
   ORG_NAME: z.string().default('Nama Instansi'),
   BOOTSTRAP_ADMIN_EMAIL: z.string().email().default('admin@sima.local'),
