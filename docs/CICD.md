@@ -3,7 +3,7 @@
 Satu workflow: `.github/workflows/release.yml`. **Setiap push ke `main`** menghasilkan satu rilis:
 
 1. `scripts/release.sh` menentukan versi berikutnya dari riwayat git.
-2. Satu image (`deploy/Dockerfile`: web + API + PostgreSQL) dibangun dan dipublikasikan ke GitHub Container Registry: `ghcr.io/<pemilik>/sima` dengan tag `X.Y.Z`, `X.Y`, dan `latest`.
+2. Satu image (`deploy/Dockerfile`: web + API; database adalah service terpisah di compose) dibangun dan dipublikasikan ke GitHub Container Registry: `ghcr.io/<pemilik>/sima` dengan tag `X.Y.Z`, `X.Y`, dan `latest`.
 3. Tag `vX.Y.Z` dan GitHub Release (dengan catatan rilis otomatis dan nama image) dibuat **setelah** image berhasil dipublikasikan, sehingga build yang gagal tidak meninggalkan tag.
 
 Tidak ada langkah deploy; jalankan image dengan Docker Compose (lihat `DEPLOYMENT.md`).

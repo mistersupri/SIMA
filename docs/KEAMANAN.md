@@ -45,5 +45,5 @@ Jalankan ulang `pnpm audit --prod` secara berkala dan perbarui dependensi saat p
 - Tidak ada autentikasi dua faktor.
 - Ikon PWA masih placeholder.
 - `trustProxy` aktif di produksi: aplikasi mempercayai `X-Forwarded-*` dari proxy di depannya. Ikat port container ke `127.0.0.1` (default di compose contoh) dan jangan membuka port 8080 langsung ke internet.
-- PostgreSQL di dalam container yang sama hanya mendengarkan `127.0.0.1` (tidak dapat dijangkau dari luar container); proses aplikasi berjalan sebagai user non-root `sima`.
+- Service `db` tidak membuka port ke host (hanya dapat dijangkau service compose lain); proses aplikasi berjalan sebagai user non-root `node`.
 - HTTPS disediakan reverse proxy Anda, bukan image.

@@ -1,6 +1,9 @@
 # syntax=docker/dockerfile:1
-# Image tunggal SIMA: aplikasi web + API + PostgreSQL 16 + backup terjadwal.
+# Image aplikasi SIMA (web + API). Database PostgreSQL berjalan sebagai service terpisah (lihat docker-compose.prod.yml).
 # Build dari root repo:  docker build -f deploy/Dockerfile -t sima .
+
+# Image dasar runtime (ubah hanya untuk keperluan build khusus).
+ARG BASE=node:22-bookworm-slim
 
 FROM node:22-bookworm AS build
 RUN corepack enable
@@ -22,33 +25,27 @@ RUN pnpm --filter @sima/api exec prisma generate \
  && cp -r apps/web/dist /out/web \
  && cd /out && ./node_modules/.bin/prisma generate
 
-FROM node:22-bookworm-slim AS node-bin
-
-# Basis PostgreSQL resmi (sudah memuat libssl, tzdata, gosu); Node.js disalin dari image resmi Node.
-FROM postgres:16-bookworm AS runtime
-COPY --from=node-bin /usr/local/bin/node /usr/local/bin/node
-RUN useradd --system --uid 1001 --create-home --shell /usr/sbin/nologin sima \
- && mkdir -p /data/storage /backups \
- && chown -R sima:sima /data
+# Prisma membutuhkan libssl; image slim tidak memilikinya, jadi dipasang bila belum ada.
+FROM ${BASE} AS runtime
+RUN ldconfig -p | grep -q libssl || (apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*)
 ENV NODE_ENV=production \
     API_PORT=8080 \
     WEB_DIST=/app/web \
     STORAGE_DIR=/data/storage \
     COOKIE_SECURE=true \
-    TZ=Asia/Jakarta \
-    PGDATA=/var/lib/postgresql/data
+    TZ=Asia/Jakarta
 WORKDIR /app
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
 COPY --from=build /out/prisma ./prisma
 COPY --from=build /out/web ./web
 COPY --from=build /out/package.json ./package.json
-COPY deploy/entrypoint.sh deploy/pgenv.sh deploy/backup.sh deploy/restore.sh deploy/sima-backup /app/deploy/
-RUN chmod +x /app/deploy/*.sh /app/deploy/sima-backup && ln -s /app/deploy/sima-backup /usr/local/bin/sima-backup
+COPY deploy/app-entrypoint.sh /app/entrypoint.sh
+# Folder file privat dibuat di image agar volume bernama baru mewarisi pemilik "node".
+RUN chmod +x /app/entrypoint.sh && mkdir -p /data/storage && chown -R node:node /data
+USER node
 EXPOSE 8080
-VOLUME ["/var/lib/postgresql/data", "/data/storage", "/backups"]
-HEALTHCHECK --interval=15s --timeout=5s --start-period=90s --retries=5 \
+VOLUME ["/data/storage"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 \
   CMD node -e "fetch('http://127.0.0.1:'+process.env.API_PORT+'/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-STOPSIGNAL SIGTERM
-ENTRYPOINT ["/app/deploy/entrypoint.sh"]
-CMD ["serve"]
+ENTRYPOINT ["/app/entrypoint.sh"]

@@ -36,9 +36,15 @@ echo "[restore] memulihkan database"
 pg_restore --clean --if-exists --no-owner --single-transaction --exit-on-error -d "$PGDATABASE" "$src/db.dump"
 
 echo "[restore] memulihkan file privat"
+# STORAGE_DIR dapat berupa titik mount volume: isinya dipindahkan (bukan foldernya) ke samping backup
+# agar tidak hilang dan tidak gagal dengan "Device or resource busy".
 if [ -d "$STORAGE_DIR" ] && [ -n "$(ls -A "$STORAGE_DIR" 2>/dev/null)" ]; then
-  aside="$STORAGE_DIR.sebelum-restore-$(date +%Y%m%d-%H%M%S)"
-  mv "$STORAGE_DIR" "$aside"; echo "[restore] folder lama disimpan di $aside"
+  aside="${BACKUP_DIR:-$(dirname "$STORAGE_DIR")}/storage-sebelum-restore-$(date +%Y%m%d-%H%M%S)"
+  mkdir -p "$aside"
+  for f in "$STORAGE_DIR"/* "$STORAGE_DIR"/.[!.]*; do
+    [ -e "$f" ] && mv "$f" "$aside"/
+  done
+  echo "[restore] isi folder file lama disimpan di $aside"
 fi
 mkdir -p "$STORAGE_DIR"
 tar -C "$STORAGE_DIR" -xzf "$src/storage.tar.gz"

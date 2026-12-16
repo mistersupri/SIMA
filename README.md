@@ -17,7 +17,7 @@ Spesifikasi lengkap ada di PRD/SRS. Dokumentasi:
 
 ## Deployment produksi (ringkas)
 
-Satu image Docker berisi web + API + PostgreSQL. Cukup isi environment di compose:
+Docker Compose menjalankan tiga service: `db` (PostgreSQL 16), `sima` (web + API, satu image) dan `backup` (terjadwal). Cukup isi environment:
 
 ```bash
 cp .env.production.example .env      # isi semua nilai GANTI
@@ -100,7 +100,7 @@ apps/api         Fastify + Prisma (modular monolith, /api/v1)
 apps/web         React + Vite + Tailwind
 packages/shared  Permission, role, tipe respons, skema Zod bersama
 scripts          dev.mjs, db.mjs
-deploy           Dockerfile image tunggal, entrypoint, skrip backup/restore
+deploy           Dockerfile image aplikasi, entrypoint, template compose, skrip backup/restore
 docs             Dokumentasi
 e2e              Skrip E2E Playwright
 ```

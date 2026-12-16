@@ -21,7 +21,7 @@ Penanda **teruji** berarti ada test otomatis (vitest ke PostgreSQL asli) dan/ata
 | Notifikasi | Dalam aplikasi (pribadi) |
 | Pengaturan | Identitas instansi (login, menu, kepala laporan) |
 | Dokumentasi API | `docs/API.md` dibuat otomatis dari 173 route; tes menjamin tidak usang |
-| Deployment | Satu image Docker (web + API + PostgreSQL + backup terjadwal), cukup environment di Docker Compose; image dibangun dan dijalankan, restart/stop rapi, data persisten |
+| Deployment | Docker Compose tiga service (db PostgreSQL, sima web + API, backup terjadwal), cukup environment; restore lewat service `restore`, data persisten |
 | Backup/restore | Skrip + backup terjadwal + retensi; tes otomatis restore ke database baru |
 | Tes keamanan | Seluruh route: 401 tanpa login, 403 per role, CSRF, whitelist publik, konfigurasi produksi |
 

@@ -1,12 +1,12 @@
-# Deployment produksi (satu image Docker)
+# Deployment produksi (Docker Compose)
 
-SIMA dikemas sebagai **satu image** yang berisi aplikasi web, API, dan database PostgreSQL 16. Satu container, tiga volume, dan semua konfigurasi lewat environment variable.
+SIMA berjalan sebagai tiga service Docker Compose: **`db`** (PostgreSQL 16), **`sima`** (web + API, satu image) dan **`backup`** (backup terjadwal). Semua konfigurasi lewat environment variable; satu-satunya yang Anda butuhkan adalah `docker-compose.prod.yml` dan berkas `.env`.
 
 ```
-Internet ── reverse proxy HTTPS (Anda) ── container sima :8080
-                                           ├─ web (berkas statis) + API  (Node.js)
-                                           ├─ PostgreSQL 16 (hanya 127.0.0.1 di dalam container)
-                                           └─ backup terjadwal → /backups
+Internet ── reverse proxy HTTPS (Anda) ── sima :8080  (web statis + API, Node.js)
+                                            │
+                                            ├── db :5432      PostgreSQL 16 (tanpa port ke host)
+                                            └── backup        pg_dump + arsip file → ./backups
 ```
 
 ## 1. Ambil image
@@ -21,16 +21,17 @@ Atau bangun sendiri dari kode sumber: `docker build -f deploy/Dockerfile -t sima
 
 ## 2. Compose dan environment
 
-Gunakan `docker-compose.prod.yml` sebagai contoh (satu service `sima`) dan isi environment-nya, langsung di compose atau lewat berkas `.env` (contoh: `.env.production.example`).
+Gunakan `docker-compose.prod.yml` (mandiri: skrip backup/restore sudah tertanam; butuh Docker Compose v2.23+) dan isi environment-nya, langsung di compose atau lewat berkas `.env` (contoh: `.env.production.example`).
 
 | Variabel | Wajib | Keterangan |
 |---|---|---|
 | `APP_URL` | ya | URL publik `https://...` (masuk ke isi QR Code) |
 | `SESSION_SECRET` | ya | Minimal 32 karakter acak (`openssl rand -base64 48`) |
-| `POSTGRES_PASSWORD` | ya | Sandi database internal |
+| `POSTGRES_PASSWORD` | ya | Sandi database (dipakai service `db` saat volume pertama kali dibuat) |
 | `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | ya | Super Admin pertama (dibuat bila belum ada; wajib ganti sandi saat login pertama) |
 | `ORG_CODE`, `ORG_NAME` | tidak | Kode (bagian kode inventaris, **jangan diubah** setelah ada aset) dan nama instansi |
-| `POSTGRES_USER`, `POSTGRES_DB` | tidak | Default `sima` (huruf kecil, angka, underscore) |
+| `POSTGRES_USER`, `POSTGRES_DB` | tidak | Default `sima` (huruf kecil, angka, underscore); jangan diubah setelah volume database dibuat |
+| `POSTGRES_MAX_CONNECTIONS`, `POSTGRES_SHARED_BUFFERS` | tidak | Penyetelan PostgreSQL (default 100 dan 128MB) |
 | `SIMA_IMAGE` | tidak | Image yang dijalankan; tetapkan versi, mis. `ghcr.io/mistersupri/sima:0.1.0` |
 | `DB_DATA`, `STORAGE_DATA`, `BACKUP_DIR` | tidak | Lokasi data: nama volume Docker (default) atau path host (mis. `/srv/sima/db`, folder harus ada) |
 | `SIMA_BIND`, `SIMA_PORT` | tidak | Alamat/port di host (default `127.0.0.1:8080`) |
@@ -39,13 +40,17 @@ Gunakan `docker-compose.prod.yml` sebagai contoh (satu service `sima`) dan isi e
 
 Volume:
 
-| Volume | Isi |
-|---|---|
-| `/var/lib/postgresql/data` | Database (**wajib persisten**) |
-| `/data/storage` | Foto dan lampiran privat (**wajib persisten**) |
-| `/backups` | Hasil backup (disarankan di-bind ke folder host) |
+| Service | Volume | Isi |
+|---|---|---|
+| `db` | `DB_DATA` → `/var/lib/postgresql/data` | Database (**wajib persisten**) |
+| `sima` | `STORAGE_DATA` → `/data/storage` | Foto dan lampiran privat (**wajib persisten**) |
+| `backup` | `BACKUP_DIR` → `/backups` | Hasil backup (default folder `./backups`; salin ke luar server) |
 
-Konfigurasi database sudah tercantum di compose (bagian `Database`). Kata sandi dapat diganti kapan saja: ubah `POSTGRES_PASSWORD` lalu `up -d` ulang, dan user database disinkronkan saat start. Compose juga mengatur `shm_size` 256 MB, healthcheck, dan rotasi log (10 MB x 5 berkas).
+`db` tidak membuka port ke host; hanya service `sima` dan `backup` yang menjangkaunya lewat jaringan compose. `sima` menunggu `db` sehat (`pg_isready`) sebelum start. Compose juga mengatur `shm_size` 256 MB, healthcheck, dan rotasi log (10 MB x 5 berkas).
+
+**Mengganti sandi database**: `POSTGRES_PASSWORD` hanya dipakai saat volume database masih kosong. Untuk menggantinya kemudian: `docker compose -f docker-compose.prod.yml exec db psql -U sima -c "ALTER USER sima PASSWORD '<baru>'"`, ubah nilainya di `.env`, lalu `up -d`.
+
+**PostgreSQL eksternal**: hapus service `db` dan `backup` dari compose, isi `DATABASE_URL=postgresql://user:sandi@host:5432/sima?schema=public` pada service `sima`, lalu atur backup database di sisi penyedia.
 
 Jalankan:
 
@@ -54,7 +59,7 @@ docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml logs -f sima
 ```
 
-Saat start, container otomatis: menginisialisasi database (pertama kali), membuat user dan database sesuai env, menerapkan migrasi, menjalankan seed idempoten, menyalakan backup terjadwal, lalu server. Aman di-restart dan di-update berulang.
+Saat start, service `db` membuat user dan database sesuai env (pertama kali), lalu `sima` menerapkan migrasi, menjalankan seed idempoten, dan menyalakan server; `backup` berjalan terjadwal. Aman di-restart dan di-update berulang.
 
 ## 3. HTTPS (wajib)
 
@@ -81,7 +86,7 @@ Buka `https://<domain>`, masuk dengan `BOOTSTRAP_ADMIN_EMAIL`/`BOOTSTRAP_ADMIN_P
 ```bash
 # ubah tag image di compose bila perlu, lalu:
 docker compose -f docker-compose.prod.yml pull
-docker compose -f docker-compose.prod.yml exec sima sima-backup   # backup sebelum update
+docker compose -f docker-compose.prod.yml exec backup sh /scripts/backup.sh   # backup sebelum update
 docker compose -f docker-compose.prod.yml up -d
 ```
 
@@ -92,17 +97,18 @@ Migrasi database diterapkan otomatis saat start. Rollback ke image lama tidak me
 ```bash
 docker compose -f docker-compose.prod.yml ps                 # status; kolom health = healthy
 docker compose -f docker-compose.prod.yml restart sima
+docker compose -f docker-compose.prod.yml logs -f sima db backup
 docker compose -f docker-compose.prod.yml down               # hentikan; data aman di volume
 ```
 
-Jangan `down -v` kecuali ingin menghapus seluruh data. Health: `GET /api/v1/health` (memeriksa koneksi database). Penghentian container berlangsung rapi (server web dihentikan lalu PostgreSQL dimatikan dengan mode fast), sehingga restart tidak memicu crash recovery.
+Jangan `down -v` kecuali ingin menghapus seluruh data. Health: `GET /api/v1/health` (memeriksa koneksi database). `db` diberi 60 detik untuk berhenti rapi sehingga restart tidak memicu crash recovery.
 
-## 7. Batasan desain image tunggal
+## 7. Batasan
 
-- PostgreSQL di dalam container yang sama: satu proses yang mati (database atau server) menghentikan container, lalu `restart: unless-stopped` menyalakannya lagi. Tidak ada replikasi/failover; keandalan bergantung pada backup yang disalin ke luar server.
-- Memperbarui versi mayor PostgreSQL (16 → 17) bukan sekadar mengganti image; lakukan lewat backup dan restore.
-- Ukuran image ±1,3 GB (basis PostgreSQL resmi + Node.js).
+- Satu server, tanpa replikasi/failover database; keandalan bergantung pada backup yang disalin ke luar server.
+- Memperbarui versi mayor PostgreSQL (16 → 17) bukan sekadar mengganti tag image `db`; lakukan lewat backup dan restore ke volume baru.
+- Skrip backup/restore tertanam di compose (`configs`). Bila Anda mengubah `deploy/*.sh` di repositori, jalankan `pnpm compose:build` (dijaga tes agar tidak menyimpang).
 
 ## Status verifikasi
 
-Image dibangun dan dijalankan di sandbox pengembangan dengan **hanya environment variable**: inisialisasi database, migrasi, seed, health `healthy`, web dan API pada satu port, header keamanan, cookie `Secure`, database tidak terbuka ke luar, restart dan stop rapi (exit 0), data bertahan setelah restart, backup terjadwal, restore ke volume baru. E2E pengaturan instansi (dengan CSP asli dari server) 13/13 dan E2E PWA offline 16/16 dijalankan langsung terhadap container. Belum diuji: build lewat GitHub Actions (workflow belum pernah dijalankan di GitHub), dan HTTPS lewat reverse proxy sungguhan.
+Stack compose dijalankan di sandbox pengembangan dengan image aplikasi hasil build lokal dan `postgres:16-alpine`, hanya dengan environment variable (sandi database memuat karakter khusus): `db` sehat → `sima` migrasi, seed, health `healthy`, login berhasil, backup (manual dan loop terjadwal), restore ditolak tanpa `--force` lalu berhasil dengan `--force`, kepemilikan folder file dikembalikan ke user aplikasi, login tetap berhasil setelahnya. Dibangun dengan basis `node:22-bookworm` karena apt diblokir di sandbox; build produksi memakai `node:22-bookworm-slim` (belum dibangun di sini). Belum diuji: build lewat GitHub Actions dengan Dockerfile baru, E2E ulang terhadap stack baru, dan HTTPS lewat reverse proxy sungguhan.
